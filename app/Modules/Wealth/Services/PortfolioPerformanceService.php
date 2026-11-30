@@ -154,7 +154,7 @@ final class PortfolioPerformanceService
         $asOf = ($asOf ?? now())->copy()->startOfDay();
         $portfolio = $asset->portfolio;
         [$fyStart, $fyEnd] = WealthFinancialYear::windowContaining($asOf, (int) $portfolio->financial_year_start_month);
-        $fyPeriodEnd = $asOf->lt($fyEnd) ? $asOf : $fyEnd;
+        $fyPeriodEnd = $this->periodEndForYear($asset, $fyStart, $fyEnd, $asOf);
 
         $fy = $this->movement->forAsset($asset, $fyStart, $fyPeriodEnd);
         $startMonth = (int) $portfolio->financial_year_start_month;
@@ -262,7 +262,7 @@ final class PortfolioPerformanceService
                 'archived_at' => $asset->deleted_at?->toDateString(),
                 'portfolio_id' => $asset->portfolio_id,
             ],
-            'current_value_cents' => $asset->valueCentsAsOf($asOf),
+            'current_value_cents' => $asset->valueCentsAsOf($fyPeriodEnd),
             'financial_year' => [
                 ...$fy,
                 'label' => WealthFinancialYear::labelForWindow($fyStart, $fyEnd),
@@ -317,7 +317,7 @@ final class PortfolioPerformanceService
 
         while ($fyStart->lte($asOf)) {
             [, $fyEnd] = WealthFinancialYear::windowContaining($fyStart, $startMonth);
-            $periodEnd = $fyEnd->gt($asOf) ? $asOf->copy() : $fyEnd->copy();
+            $periodEnd = $this->periodEndForYear($asset, $fyStart, $fyEnd, $asOf);
             $movement = $this->movement->forAsset($asset, $fyStart, $periodEnd);
 
             $rows[] = [
@@ -339,6 +339,51 @@ final class PortfolioPerformanceService
         }
 
         return array_reverse($rows);
+    }
+
+    /**
+     * Closed years end on the financial-year end. The open year runs through today,
+     * or through a later valuation or cash movement already recorded in that year.
+     */
+    private function periodEndForYear(
+        WealthAsset $asset,
+        CarbonInterface $fyStart,
+        CarbonInterface $fyEnd,
+        CarbonInterface $asOf,
+    ): CarbonInterface {
+        $yearEnd = $fyEnd->copy()->startOfDay();
+        $end = $asOf->copy()->startOfDay();
+
+        if ($end->gte($yearEnd)) {
+            return $yearEnd;
+        }
+
+        $latestValuation = $asset->valuations()
+            ->reorder()
+            ->whereDate('valued_on', '>=', $fyStart->toDateString())
+            ->whereDate('valued_on', '>', $end->toDateString())
+            ->whereDate('valued_on', '<=', $yearEnd->toDateString())
+            ->max('valued_on');
+
+        $latestFlow = $asset->transactions()
+            ->reorder()
+            ->whereDate('occurred_on', '>=', $fyStart->toDateString())
+            ->whereDate('occurred_on', '>', $end->toDateString())
+            ->whereDate('occurred_on', '<=', $yearEnd->toDateString())
+            ->max('occurred_on');
+
+        foreach ([$latestValuation, $latestFlow] as $date) {
+            if ($date === null) {
+                continue;
+            }
+
+            $parsed = Carbon::parse($date)->startOfDay();
+            if ($parsed->gt($end)) {
+                $end = $parsed;
+            }
+        }
+
+        return $end;
     }
 
     private function changePercent(?int $changeCents, ?int $previousCents): ?float

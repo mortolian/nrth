@@ -551,6 +551,70 @@ class WealthDomainTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_current_year_closing_includes_a_valuation_dated_after_today(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-30'));
+
+        $owner = User::factory()->withPersonalTeam()->create();
+        $team = $owner->currentTeam;
+        $team->setModuleEnabled(ModuleCatalog::WEALTH, true);
+
+        $portfolio = WealthPortfolio::query()->create([
+            'team_id' => $team->id,
+            'name' => 'Household',
+            'base_currency' => 'ZAR',
+            'financial_year_start_month' => 3,
+            'is_default' => true,
+        ]);
+
+        $asset = WealthAsset::query()->create([
+            'team_id' => $team->id,
+            'portfolio_id' => $portfolio->id,
+            'name' => 'Broker',
+            'owner_name' => 'Alex',
+            'asset_type' => WealthAssetType::InvestmentAccount,
+            'currency' => 'ZAR',
+            'liquidity' => WealthLiquidity::Accessible,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($owner)
+            ->post(route('wealth.assets.valuations.store', $asset), [
+                'valued_on' => '2026-02-28',
+                'value_cents' => 2_536_194_00,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($owner)
+            ->post(route('wealth.assets.valuations.store', $asset), [
+                'valued_on' => '2026-11-03',
+                'value_cents' => 2_526_223_00,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($owner)
+            ->post(route('wealth.assets.valuations.store', $asset), [
+                'valued_on' => '2026-12-01',
+                'value_cents' => 2_496_687_00,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($owner)
+            ->get(route('wealth.assets.show', $asset))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('detail.current_value_cents', 2_496_687_00)
+                ->where('detail.yearly_summaries.0.label', '2026/27')
+                ->where('detail.yearly_summaries.0.is_current', true)
+                ->where('detail.yearly_summaries.0.as_of', '2026-12-01')
+                ->where('detail.yearly_summaries.0.opening_cents', 2_536_194_00)
+                ->where('detail.yearly_summaries.0.closing_cents', 2_496_687_00)
+                ->where('detail.yearly_summaries.0.investment_movement_cents', -395_0700)
+                ->where('detail.financial_year.investment_movement_cents', -395_0700));
+
+        Carbon::setTestNow();
+    }
+
     public function test_owner_can_update_valuation_and_transaction_on_asset(): void
     {
         $owner = User::factory()->withPersonalTeam()->create();

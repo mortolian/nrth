@@ -815,7 +815,7 @@ const forceDeleteAsset = () => {
                     <div class="flex items-center gap-1.5">
                         <h3 class="text-base font-semibold text-slate-900">Yearly summary</h3>
                         <HelpTip
-                            text="One row per financial year. Opening uses the previous FY’s last valuation when present; otherwise the first valuation in that year. Closing is the last valuation in the year, plus contributions and minus withdrawals after that date. If the year has no valuation, closing is the opening balance plus that year’s contributions minus withdrawals."
+                            text="One row per financial year. Opening uses the previous FY’s last valuation when present; otherwise the first valuation in that year. Closing is the last valuation in the year, plus contributions and minus withdrawals after that date. The current year includes a valuation dated after today when it falls in that year. If the year has no valuation, closing is the opening balance plus that year’s contributions minus withdrawals."
                             label="About yearly summary"
                         />
                     </div>

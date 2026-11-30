@@ -24,7 +24,7 @@ the current FY.
 (as-of − 1 year), with normal carry-forward. Synthetic open if the portfolio had no
 prior valuation (first valuation inside the window).
 
-**Closing:** last valuation inside the period, plus contributions and minus withdrawals dated after that snapshot. If the period has no valuation, closing is the opening balance plus that period’s contributions minus its withdrawals. A valuation from an earlier year is not reused unless it is the opening. The current FY uses today when the year has not ended.
+**Closing:** last valuation inside the period, plus contributions and minus withdrawals dated after that snapshot. If the period has no valuation, closing is the opening balance plus that period’s contributions minus its withdrawals. A valuation from an earlier year is not reused unless it is the opening. The open year runs through today, or through a later valuation or cash movement already recorded in that year.
 
 **Contributions / withdrawals:** contribution, withdrawal, and adjustment flows in the
 period (interest, dividend, and fee are history-only and already reflected in valuations).
