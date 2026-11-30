@@ -148,6 +148,27 @@ class InvestmentMovementCalculatorTest extends TestCase
         $this->assertSame('2026-02-28', $result['opening_as_of']);
     }
 
+    public function test_closing_includes_cash_after_the_last_valuation(): void
+    {
+        $asset = $this->makeAsset();
+
+        $this->valuation($asset, '2026-02-28', 11_500_000);
+        $this->transaction($asset, WealthTransactionType::Contribution, '2026-05-01', 500_000);
+        $this->transaction($asset, WealthTransactionType::Withdrawal, '2026-06-01', 100_000);
+
+        $result = (new InvestmentMovementCalculator)->forAsset(
+            $asset->fresh(['portfolio']),
+            Carbon::parse('2026-03-01'),
+            Carbon::parse('2027-02-28'),
+        );
+
+        $this->assertSame(11_500_000, $result['opening_cents']);
+        $this->assertSame(11_900_000, $result['closing_cents']);
+        $this->assertSame(500_000, $result['contributions_cents']);
+        $this->assertSame(100_000, $result['withdrawals_cents']);
+        $this->assertSame(0, $result['investment_movement_cents']);
+    }
+
     public function test_financial_year_march_start(): void
     {
         [$start, $end] = WealthFinancialYear::windowContaining(Carbon::parse('2026-04-15'), 3);

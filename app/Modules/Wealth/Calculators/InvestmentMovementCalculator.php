@@ -8,6 +8,7 @@ use App\Modules\Wealth\Models\WealthAssetTransaction;
 use App\Modules\Wealth\Models\WealthAssetValuation;
 use App\Modules\Wealth\Services\WealthFinancialYear;
 use Brick\Money\Money;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -22,6 +23,11 @@ final class InvestmentMovementCalculator
      *
      * When there is no prior-FY valuation, opening is the first valuation inside the
      * period (synthetic open), and only flows on/after that date are included.
+     *
+     * Closing is the last valuation inside the period, plus contributions and minus
+     * withdrawals dated after that snapshot. If the period has no valuation, closing
+     * is the opening balance plus the period’s contributions minus its withdrawals.
+     * A later statement is not guessed.
      *
      * @return array{
      *     opening_cents: int,
@@ -75,8 +81,8 @@ final class InvestmentMovementCalculator
             }
         }
 
-        $closing = $asset->valueCentsAsOf($periodEnd);
         $flows = $this->periodFlows($asset, $flowStart, $periodEnd);
+        $closing = $this->closingCents($asset, $periodStart, $periodEnd, $opening, $openingAsOf);
 
         $investmentMovement = $closing - $opening - $flows['contributions_cents'] + $flows['withdrawals_cents'];
 
@@ -234,8 +240,8 @@ final class InvestmentMovementCalculator
             }
         }
 
-        $closing = $asset->valueCentsAsOf($periodEnd);
         $flows = $this->periodFlows($asset, $flowStart, $periodEnd);
+        $closing = $this->closingCents($asset, $periodStart, $periodEnd, $opening, $openingAsOf);
         $investmentMovement = $closing - $opening - $flows['contributions_cents'] + $flows['withdrawals_cents'];
 
         return [
@@ -248,6 +254,53 @@ final class InvestmentMovementCalculator
             'opening_as_of' => $openingAsOf,
             'used_synthetic_opening' => $usedSyntheticOpening,
         ];
+    }
+
+    /**
+     * Balance at period end from the latest in-period snapshot, then cash after it.
+     * Without a snapshot in the period, the opening balance carries forward and the
+     * period’s contributions and withdrawals are applied. Valuations from earlier
+     * years are not reused unless they are this period’s opening.
+     */
+    private function closingCents(
+        WealthAsset $asset,
+        CarbonInterface $periodStart,
+        CarbonInterface $periodEnd,
+        int $openingCents,
+        ?string $openingAsOf,
+    ): int {
+        $snapshot = WealthAssetValuation::query()
+            ->where('asset_id', $asset->id)
+            ->whereDate('valued_on', '>=', $periodStart->toDateString())
+            ->whereDate('valued_on', '<=', $periodEnd->toDateString())
+            ->orderByDesc('valued_on')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($snapshot !== null) {
+            $anchorCents = (int) $snapshot->value_cents;
+            $anchorOn = $snapshot->valued_on->copy()->startOfDay();
+        } elseif ($openingAsOf !== null) {
+            $anchorCents = $openingCents;
+            $anchorOn = Carbon::parse($openingAsOf)->startOfDay();
+        } else {
+            $flows = $this->periodFlows($asset, $periodStart, $periodEnd);
+
+            return $flows['contributions_cents'] - $flows['withdrawals_cents'];
+        }
+
+        $after = $anchorOn->copy()->addDay()->startOfDay();
+        if ($after->lt($periodStart->copy()->startOfDay())) {
+            $after = $periodStart->copy()->startOfDay();
+        }
+
+        if ($after->gt($periodEnd->copy()->startOfDay())) {
+            return $anchorCents;
+        }
+
+        $flows = $this->periodFlows($asset, $after, $periodEnd);
+
+        return $anchorCents + $flows['contributions_cents'] - $flows['withdrawals_cents'];
     }
 
     /**
