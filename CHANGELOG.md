@@ -2,6 +2,13 @@
 
 All notable changes to nrth are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.1.51](https://github.com/mortolian/nrth/compare/v0.1.50...v0.1.51) (2026-11-30)
+
+
+### Bug Fixes
+
+* include cash after the last valuation in wealth yearly closing ([68bd70b](https://github.com/mortolian/nrth/commit/68bd70b04c779792a3d68cd83e4afc6b986aab3a))
+
 ## [0.1.50](https://github.com/mortolian/nrth/compare/v0.1.49...v0.1.50) (2026-11-11)
 
 
