@@ -23,7 +23,8 @@ class VATService
 
         $cents = (int) Invoice::queryWithoutTeamScope()
             ->where('team_id', $team->id)
-            ->whereBetween('issue_date', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('issue_date', '>=', $from->toDateString())
+            ->whereDate('issue_date', '<=', $to->toDateString())
             ->issued()
             ->sum('vat_amount_cents');
 
@@ -35,7 +36,8 @@ class VATService
         $cents = (int) Transaction::queryWithoutTeamScope()
             ->where('team_id', $team->id)
             ->where('status', TransactionStatus::Posted)
-            ->whereBetween('transaction_date', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('transaction_date', '>=', $from->toDateString())
+            ->whereDate('transaction_date', '<=', $to->toDateString())
             ->whereHas('taxLines', fn ($q) => $q->where('type', TaxLineType::Input->value))
             ->with(['taxLines'])
             ->get()
